@@ -8,8 +8,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
@@ -80,8 +79,6 @@
 
       <h2 class="text-lg font-bold text-slate-800 mb-1">Verify Student Identity</h2>
       <p class="text-sm text-slate-500 mb-5">Sign in with your Google account or campus email to request &amp; share study resources.</p>
-
-      <div id="gis-signin-container" class="w-full flex justify-center mb-2.5 min-h-[44px]"></div>
       <button id="btn-google-signin" type="button" class="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:scale-[0.99] transition font-semibold text-sm text-slate-700 shadow-sm mb-4">
         <svg class="w-5 h-5" viewBox="0 0 24 24">
           <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.58-5.17 3.58-8.97z"/>
@@ -89,7 +86,7 @@
           <path fill="#FBBC05" d="M5.535 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62h-3.98a11.98 11.98 0 000 10.76l3.98-3.14z"/>
           <path fill="#EA4335" d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0 7.565 0 3.515 2.7 1.555 6.62l3.98 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
         </svg>
-        Continue with Google Account
+        Continue with Google
       </button>
 
       <div class="relative flex py-2 items-center mb-4">
@@ -752,6 +749,8 @@
         e.preventDefault();
         deferredInstallPrompt = e;
         showInstallButtons(true);
+        const nowBtn = document.getElementById('btn-qr-install-now');
+        if (nowBtn) nowBtn.textContent = 'Install Now';
       });
 
       window.addEventListener('appinstalled', () => {
@@ -791,8 +790,14 @@
         qrModal.classList.remove('hidden');
       }
       document.getElementById('btn-qr-install-now').addEventListener('click', async () => {
-        await handleInstallClick();
-        qrModal.classList.add('hidden');
+        if (deferredInstallPrompt) {
+          await handleInstallClick();
+          qrModal.classList.add('hidden');
+        } else if (isIos) {
+          document.getElementById('qr-install-desc').textContent = 'Tap the Share button at the bottom of Safari, then tap "Add to Home Screen".';
+        } else {
+          document.getElementById('qr-install-desc').textContent = 'If you already installed EduVault, open it from your home screen. Otherwise tap the 3 dots (⋮) at the top-right > Open in Chrome > Add to Home screen > Install.';
+        }
       });
       document.getElementById('btn-qr-install-later').addEventListener('click', () => {
         qrModal.classList.add('hidden');
@@ -882,44 +887,6 @@
         }
       });
 
-      async function handleGisCredential(response) {
-        if (!fbAuth || !response || !response.credential) return;
-        try {
-          const cred = firebase.auth.GoogleAuthProvider.credential(response.credential);
-          const res = await fbAuth.signInWithCredential(cred);
-          showToast('Signed in with Google!');
-          if (res && res.user) await completeFirebaseLogin(res.user);
-        } catch (err) {
-          showToast('Google Sign-In error: ' + (err && err.message ? err.message : 'Check Firebase Google Auth'), 'error');
-        }
-      }
-
-      function initGoogleIdentityServices(retries) {
-        if (window.google && window.google.accounts && window.google.accounts.id) {
-          try {
-            window.google.accounts.id.initialize({
-              client_id: GOOGLE_WEB_CLIENT_ID,
-              callback: handleGisCredential,
-              auto_select: false
-            });
-            const container = document.getElementById('gis-signin-container');
-            if (container) {
-              container.innerHTML = '';
-              window.google.accounts.id.renderButton(container, {
-                theme: 'outline',
-                size: 'large',
-                shape: 'pill',
-                text: 'continue_with',
-                width: 320
-              });
-            }
-          } catch (e) {}
-        } else if ((retries || 0) < 20) {
-          setTimeout(() => initGoogleIdentityServices((retries || 0) + 1), 250);
-        }
-      }
-      initGoogleIdentityServices(0);
-
       document.getElementById('btn-google-signin').addEventListener('click', async () => {
         if (!fbAuth) {
           showToast('Add your Firebase apiKey & appId in index.html to enable Google Sign-In.', 'error');
@@ -933,7 +900,11 @@
           if (res && res.user) await completeFirebaseLogin(res.user);
         } catch (err) {
           if (err && err.code === 'auth/popup-blocked') {
-            showToast('Pop-up blocked! Please allow pop-ups for this site in Chrome settings, then tap Continue with Google Account again.', 'error');
+            try {
+              await fbAuth.signInWithRedirect(provider);
+            } catch (redirErr) {
+              showToast('Pop-up blocked! Please allow pop-ups for this site in Chrome settings, then tap Continue with Google again.', 'error');
+            }
           } else if (err && err.code === 'auth/popup-closed-by-user') {
             showToast('Sign-in pop-up closed before completing.', 'warn');
           } else {
